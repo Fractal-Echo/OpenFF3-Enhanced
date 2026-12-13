@@ -113,8 +113,13 @@ namespace OpenFF.Client
 			return wrapped;
 		}
 
+		/// <summary>A screen's lines that must show every display frame, not only the frames of a game step (the step's list is cleared each step, and a menu's tick does not run every one): filled afresh each frame, drawn after the mods' list, never blended.</summary>
+		internal static Action<OpenFF.DrawList> Overlay;
+		private readonly OpenFF.DrawList _overlayList = new OpenFF.DrawList();
+
 		public override void Draw(GameTime gameTime)
 		{
+			DrawOverlay();
 			// The list stands until the engine's next step refills it (EngineHost.Tick keeps it for ModDrawBlend,
 			// then clears it), so every display frame between two of the game's steps draws it - with smoothing on,
 			// part of the way from the step before's, which is still drawn early on when this step's is empty.
@@ -132,7 +137,23 @@ namespace OpenFF.Client
 			}
 		}
 
-		private void DrawAll(OpenFF.DrawList list)
+		private void DrawOverlay()
+		{
+			Action<OpenFF.DrawList> paint = Overlay;
+			if (paint == null || RenderTest.Active) return;
+			try
+			{
+				_overlayList.Clear();
+				paint(_overlayList);
+				if (_overlayList.Commands.Count > 0) DrawAll(_overlayList, false);
+			}
+			catch (Exception ex)
+			{
+				Log.First(LogChannel.General, "mod-draw-overlay", 3, () => "engine: overlay failed: " + ex.GetType().Name + ": " + ex.Message);
+			}
+		}
+
+		private void DrawAll(OpenFF.DrawList list, bool blend = true)
 		{
 			EnsureResources();
 			Viewport view = GraphicsDevice.Viewport;
@@ -150,7 +171,7 @@ namespace OpenFF.Client
 			}
 			// Where the display stands between the step before and this one, as the game's frame under it is drawn; without
 			// the native renderer nothing is drawn in between (every display frame is a step's own), and neither is this.
-			IReadOnlyList<OpenFF.DrawCommand> commands = ModDrawBlend.At(asked, FrameCapture.Supported ? FramePacer.Blend() : 1f);
+			IReadOnlyList<OpenFF.DrawCommand> commands = blend ? ModDrawBlend.At(asked, FrameCapture.Supported ? FramePacer.Blend() : 1f) : asked;
 
 			// In the order asked: a run of shapes in one sprite batch, then a run of texts, and so on - so what a screen draws
 			// after a text (a window over a menu) covers it, as its layout's order says.

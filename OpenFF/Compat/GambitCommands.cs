@@ -68,6 +68,16 @@ namespace OpenFF.Client
 		/// <summary>Commits the command on the target if it can be used on it, as the game's command function would leave it; false (nothing changed) when not.</summary>
 		internal static bool Commit(GlobalScope.btl.BattlePlayer player, GlobalScope.btl.BattleSystem system, int id, GambitTarget target)
 		{
+			if (!CommitAction(player, system, id, target)) return false;
+			// The turn announces the ability by the hero's highlighted command (createAbilityName): left where the menu last had it, a gambit's Provoke was called Attack, or Provoke only after one chosen by hand.
+			GlobalScope.pl.Command command = player.player().jobManager().command();
+			for (int i = 0; i < GlobalScope.pl.COMMAND_MAX; i++)
+				if (command.commandId(i) == id) { command.setNowCommand((sbyte)i); break; }
+			return true;
+		}
+
+		private static bool CommitAction(GlobalScope.btl.BattlePlayer player, GlobalScope.btl.BattleSystem system, int id, GambitTarget target)
+		{
 			Cmd c = Find(id);
 			if (c == null) return false;
 			if (id == 18 && !player.player().equipParameter().isEquipHarp()) return false;   // a song needs the harp in hand

@@ -90,7 +90,7 @@ namespace OpenFF.Client
 		}
 
 		/// <summary>The Battle camera option: turn by turn, the camera stays on the fight's own view (behind the party) instead of the command view.</summary>
-		private static bool BehindParty => Qol.BattleCameraBehind && BattleFlow.Active;
+		internal static bool BehindParty => Qol.BattleCameraBehind && BattleFlow.Active;
 
 		/// <summary>The view a hero's command phase is seen from: the command view, or with the option on the fight's view.</summary>
 		public static btl.BATTLE_CAMERA CommandView => BehindParty ? btl.BATTLE_CAMERA.MAIN_CAMERA : btl.BATTLE_CAMERA.COMMAND_CAMERA;

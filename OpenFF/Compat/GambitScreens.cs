@@ -56,6 +56,8 @@ namespace OpenFF.Client
 			public string Help;
 			public MenuColour Colour = MenuColour.White;
 			public bool Remove;
+			/// <summary>Shown greyed and not choosable here (a command that needs a foe, under an ally or self condition).</summary>
+			public bool Blocked;
 			/// <summary>A spell or item the target's side is not the natural one of (Cure at a foe, Fire at an ally): listed after the others.</summary>
 			public bool Cross;
 			/// <summary>An entry that opens a list of its own ("magic", "item") instead of being chosen.</summary>
@@ -134,8 +136,10 @@ namespace OpenFF.Client
 				foreach (GambitCommands.Cmd c in GambitCommands.Table)
 				{
 					if (!has.Contains(c.Id)) continue;
-					if (c.Aim == GambitCommands.Aimed.Foe && side.HasValue && side.Value != GambitSide.Foe) continue;
-					first.Add(new Choice { Key = "cmd", Param = c.Id, Name = GambitCommands.Name(c.Id), Help = c.Help + (c.Aim == GambitCommands.Aimed.Foe ? " (on a foe)" : "") });
+					bool needsFoe = c.Aim == GambitCommands.Aimed.Foe && side.HasValue && side.Value != GambitSide.Foe;
+					// Greyed, not left out: a command that needs a foe is still the hero's, it just cannot go under this condition.
+					first.Add(new Choice { Key = "cmd", Param = c.Id, Name = GambitCommands.Name(c.Id), Colour = needsFoe ? MenuColour.Disabled : MenuColour.White, Blocked = needsFoe,
+						Help = needsFoe ? c.Help + "   (needs a foe condition)" : c.Help + (c.Aim == GambitCommands.Aimed.Foe ? " (on a foe)" : "") });
 				}
 				return first;
 			}
@@ -232,19 +236,128 @@ namespace OpenFF.Client
 		/// <summary>A button's name as the player presses it: the pad's, or the keyboard's key for it (DesktopInput).</summary>
 		public static string Button(MenuKey key)
 		{
-			bool pad = Ui.PadConnected;
+			// The label of the button the game's function is on, as the Button icons setting draws it (a PlayStation pad's marks, an Xbox pad's letters, the keyboard's key).
+			InputHints h = InputHints.Current;
 			switch (key)
 			{
-				case MenuKey.X: return pad ? "X" : "C";
-				case MenuKey.Y: return pad ? "Y" : "V";
-				case MenuKey.L: return pad ? "L" : "Q";
-				case MenuKey.R: return pad ? "R" : "E";
+				case MenuKey.X: return h.X;
+				case MenuKey.Y: return h.Y;
+				case MenuKey.L: return h.L;
+				case MenuKey.R: return h.R;
 			}
 			return key.ToString();
 		}
 
+		/// <summary>A piece of a prompt line: words, or a button of the game (1 confirm, 2 X, 3 Y, 4 L, 5 R).</summary>
+		internal struct Seg { public string Text; public int Btn; }
+		internal static Seg W(string text) => new Seg { Text = text };
+		internal static Seg B(int button) => new Seg { Btn = button };
+		internal static List<Seg> Line(params Seg[] parts) => new List<Seg>(parts);
+
+		private static string Label(int button)
+		{
+			switch (button)
+			{
+				case 1: return Confirm;
+				case 2: return Button(MenuKey.X);
+				case 3: return Button(MenuKey.Y);
+				case 4: return Button(MenuKey.L);
+				default: return Button(MenuKey.R);
+			}
+		}
+
+		/// <summary>The prompt as plain words, the buttons by their labels.</summary>
+		internal static string Join(List<Seg> line) => string.Concat(line.Select(s => s.Btn == 0 ? s.Text : Label(s.Btn)));
+
+		/// <summary>Whether the prompts are drawn as the pad's buttons: a pad in use, in the style of Settings > Button icons (PlayStation pictures, Xbox or Switch letter discs); the keyboard's keys stay words.</summary>
+		internal static bool Pictures => Ui.PadConnected;
+
+		private static OpenFF.Texture _disc, _pill;
+
+		/// <summary>A white filled shape, anti-aliased, drawn tinted: a round disc (w = h) or a pill (w = 2 h).</summary>
+		private static OpenFF.Texture Shape(bool pill)
+		{
+			OpenFF.Texture have = pill ? _pill : _disc;
+			if (have != null) return have;
+			int h = 64, w = pill ? 128 : 64;
+			OpenFF.Texture t = ModDraw.CreateDynamic(w, h);
+			if (t == null) return null;
+			byte[] px = new byte[w * h * 4];
+			float r = h / 2f - 1f;
+			for (int y = 0; y < h; y++)
+				for (int x = 0; x < w; x++)
+				{
+					float cx = Math.Min(Math.Max(x + 0.5f, h / 2f), w - h / 2f), dx = x + 0.5f - cx, dy = y + 0.5f - h / 2f;
+					float d = (float)Math.Sqrt(dx * dx + dy * dy);
+					byte a = (byte)(Math.Min(1f, Math.Max(0f, r + 0.5f - d)) * 255f);
+					int i = (y * w + x) * 4;
+					px[i] = 255; px[i + 1] = 255; px[i + 2] = 255; px[i + 3] = a;
+				}
+			ModDraw.SetPixels(t, px);
+			if (pill) _pill = t; else _disc = t;
+			return t;
+		}
+
+		private static Ui.PadButton GameButton(int button) => button == 1 ? Ui.PadButton.A : button == 2 ? Ui.PadButton.X : button == 3 ? Ui.PadButton.Y : button == 4 ? Ui.PadButton.L : Ui.PadButton.R;
+
+		/// <summary>Draws a prompt line over a frame (its text left empty): the words in the game's font, the buttons as the pad's own pictures (PlayStation) or letter discs (Xbox, Switch). Right: against the frame's right edge.</summary>
+		internal static void DrawPrompt(OpenFF.DrawList d, IMenuWidget frame, List<Seg> line, bool right, OpenFF.Color colour)
+		{
+			if (frame == null || line == null) return;
+			(float X, float Y, float Width, float Height) r = frame.ScreenRect;
+			int size = Math.Max(8, frame.FontSize);
+			float disc = size * 1.45f;
+			// Each part: words, or a button (a picture, or a disc / pill with its letter).
+			var parts = new List<(string Text, OpenFF.Texture Pic, bool Pill, OpenFF.Color Face, OpenFF.Color Ink, float W, float H)>();
+			float total = 0f;
+			foreach (Seg s in line)
+			{
+				if (s.Btn == 0) { float w = OpenFF.Game.Draw.MeasureText(s.Text, size); parts.Add((s.Text, null, false, default, default, w, 0f)); total += w; continue; }
+				Ui.PadButton shown = QuestLogScreen.Shown(GameButton(s.Btn));
+				string file = Ui.PadIconPath(shown);
+				if (file != null)
+				{
+					OpenFF.Texture pic = OpenFF.Game.Draw.LoadTexture(file);
+					if (pic != null)
+					{
+						float h = pic.Height >= pic.Width * 0.8f ? disc : disc * 0.8f;
+						float pw = h * pic.Width / Math.Max(1, pic.Height);
+						parts.Add((null, pic, false, default, default, pw, h)); total += pw;
+						continue;
+					}
+				}
+				(string mark, Microsoft.Xna.Framework.Color face, Microsoft.Xna.Framework.Color ink) = Ui.Glyph(shown);
+				OpenFF.Texture shape = Ui.PlayStationPad ? null : Shape(mark.Length > 1);
+				if (shape == null) { string t = Label(s.Btn); float w = OpenFF.Game.Draw.MeasureText(t, size); parts.Add((t, null, false, default, default, w, 0f)); total += w; continue; }
+				bool pill = mark.Length > 1;
+				float dw = pill ? disc * 1.9f : disc;
+				parts.Add((mark, shape, pill, new OpenFF.Color(face.R, face.G, face.B), new OpenFF.Color(ink.R, ink.G, ink.B), dw, disc)); total += dw;
+			}
+			float x = right ? r.X + r.Width - total - 6f : r.X;
+			float y = r.Y + (r.Height - size * 1.25f) / 2f;
+			float mid = y + size * 0.88f;
+			foreach (var p in parts)
+			{
+				if (p.Pic != null && p.Text == null) d.Sprite(p.Pic, x, mid - p.H / 2f, p.W, p.H);
+				else if (p.Pic != null)
+				{
+					// a letter disc: the coloured shape, the letter centred on it
+					d.Sprite(p.Pic, x, mid - p.H / 2f, p.W, p.H, p.Face);
+					int ms = Math.Max(8, p.Text.Length > 1 ? size - 4 : size - 3);
+					float tw = OpenFF.Game.Draw.MeasureText(p.Text, ms);
+					d.Text(p.Text, x + (p.W - tw) / 2f, mid - ms * 0.78f, p.Ink, ms);
+				}
+				else
+				{
+					d.Text(p.Text, x + 1f, y + 1f, OpenFF.Color.Black, size);
+					d.Text(p.Text, x, y, colour, size);
+				}
+				x += p.W + (p.Pic != null ? 3f : 0f);
+			}
+		}
+
 		/// <summary>The confirm button's name: the pad's A, or the keyboard's Z.</summary>
-		public static string Confirm => Ui.PadConnected ? "A" : "Z";
+		public static string Confirm => InputHints.Current.Ok;
 
 		/// <summary>What an action does, for the help line.</summary>
 		public static string ActionHelp(Gambit rule)
@@ -280,9 +393,28 @@ namespace OpenFF.Client
 		// The menu tells a direction after the cursor has taken it: set when this key moved the cursor, so only a key
 		// that could not (the top or the bottom row's neighbour that way is "dummy") scrolls.
 		private bool _moved;
+		// The prompt lines drawn with the pad's pictures (null: they are words in the frames' own text).
+		private List<GambitEditor.Seg> _prompt, _hint;
+		private bool _hintApart;
+
+		private Action<OpenFF.DrawList> _paint;
+
+		// Drawn every display frame (ModDraw.Overlay): a menu's tick does not run on every step, and the list a tick fills is cleared each step.
+		private void Paint(OpenFF.DrawList d)
+		{
+			if (_prompt != null) GambitEditor.DrawPrompt(d, Menu.Widget("help"), _prompt, false, OpenFF.Color.White);
+			if (_hint != null) GambitEditor.DrawPrompt(d, Menu.Widget(_hintApart ? "hero_hint" : "hero"), _hint, !_hintApart, new OpenFF.Color(150, 150, 255));
+		}
+
+		public override void OnClose()
+		{
+			if (ModDraw.Overlay == _paint) ModDraw.Overlay = null;
+		}
 
 		public override void OnOpen()
 		{
+			_paint = Paint;
+			ModDraw.Overlay = _paint;
 			// The hero the main menu chose, when the screen opens from it; coming back from the pick screen it is the hero the player switched to (L / R) that stays.
 			if (Menu.Hero >= 0 && GambitEditor.ReturnSlot < 0) GambitEditor.Hero = Menu.Hero;
 			if (GambitEditor.Hero < 0) GambitEditor.Hero = GambitEditor.Heroes().FirstOrDefault()?.Id ?? 0;
@@ -313,10 +445,22 @@ namespace OpenFF.Client
 			_slots = Gambits.Slotted(hero);
 			// A layout with a hero_hint frame has the L / R hint there, and one with num0.. the rules' numbers apart from ON / OFF
 			// (a pill of its own); the cells carry their rule's state as a class, rule-on, rule-off or rule-empty.
-			string hint = "( " + GambitEditor.Button(MenuKey.L) + " / " + GambitEditor.Button(MenuKey.R) + ": another hero )";
+			List<GambitEditor.Seg> hintLine = GambitEditor.Line(GambitEditor.W("( "), GambitEditor.B(4), GambitEditor.W(" / "), GambitEditor.B(5), GambitEditor.W(": another hero )"));
+			string hint = GambitEditor.Join(hintLine);
 			bool hintApart = Menu.Widget("hero_hint") != null;
-			Menu.SetText("hero", "Gambits  -  " + GambitEditor.HeroName(hero) + (hintApart ? "" : "      " + hint));
-			if (hintApart) Menu.SetText("hero_hint", hint);
+			bool pictures = GambitEditor.Pictures;
+			_hint = pictures ? hintLine : null;
+			_hintApart = hintApart;
+			if (pictures)
+			{
+				Menu.SetText("hero", "Gambits  -  " + GambitEditor.HeroName(hero));
+				if (hintApart) Menu.SetText("hero_hint", "");
+			}
+			else
+			{
+				Menu.SetText("hero", "Gambits  -  " + GambitEditor.HeroName(hero) + (hintApart ? "" : "      " + hint));
+				if (hintApart) Menu.SetText("hero_hint", hint);
+			}
 			for (int r = 0; r < Rows; r++)
 			{
 				int i = GambitEditor.Top + r;
@@ -362,15 +506,22 @@ namespace OpenFF.Client
 		private void Describe()
 		{
 			(string column, int row) = At();
-			if (row < 0 || row >= _slots.Count) { Menu.SetText("help", ""); return; }
+			if (row < 0 || row >= _slots.Count) { _prompt = null; Menu.SetText("help", ""); return; }
 			Gambit rule = _slots[row];
 			string text;
 			// The buttons by the names the player presses: the pad's, or the keyboard's (C and V - its X is the pad's B, back).
-			string a = GambitEditor.Confirm, x = GambitEditor.Button(MenuKey.X), y = GambitEditor.Button(MenuKey.Y);
-			if (column == "on") text = rule.IsEmpty ? "An empty slot.   " + a + ": choose a condition." : (rule.On ? "On" : "Off") + " - " + a + ": turn it " + (rule.On ? "off" : "on") + ".   " + x + ": remove   " + y + ": move up";
-			else if (column == "cond") text = rule.IsEmpty || string.IsNullOrEmpty(rule.Condition) ? a + ": choose the target this gambit looks for." : GambitEditor.ConditionHelp(rule.Condition, rule.ConditionParam);
-			else text = string.IsNullOrEmpty(rule.Action) ? a + ": choose what to do to the target." : GambitEditor.ActionHelp(rule);
-			Menu.SetText("help", text);
+			// A line with buttons in it: the pad's pictures when the Button icons setting has them, else the buttons' names in the words.
+			List<GambitEditor.Seg> line = null;
+			if (column == "on") line = rule.IsEmpty
+				? GambitEditor.Line(GambitEditor.W("An empty slot.   "), GambitEditor.B(1), GambitEditor.W(": choose a condition."))
+				: GambitEditor.Line(GambitEditor.W((rule.On ? "On" : "Off") + " - "), GambitEditor.B(1), GambitEditor.W(": turn it " + (rule.On ? "off" : "on") + ".   "), GambitEditor.B(2), GambitEditor.W(": remove   "), GambitEditor.B(3), GambitEditor.W(": move up"));
+			else if (column == "cond") { if (rule.IsEmpty || string.IsNullOrEmpty(rule.Condition)) line = GambitEditor.Line(GambitEditor.B(1), GambitEditor.W(": choose the target this gambit looks for.")); }
+			else if (string.IsNullOrEmpty(rule.Action)) line = GambitEditor.Line(GambitEditor.B(1), GambitEditor.W(": choose what to do to the target."));
+			if (line != null) text = GambitEditor.Join(line);
+			else if (column == "cond") text = GambitEditor.ConditionHelp(rule.Condition, rule.ConditionParam);
+			else text = GambitEditor.ActionHelp(rule);
+			_prompt = line != null && GambitEditor.Pictures ? line : null;
+			Menu.SetText("help", _prompt != null ? "" : text);
 		}
 
 		public override void OnFocus()
@@ -472,6 +623,8 @@ namespace OpenFF.Client
 
 		public override void OnOpen()
 		{
+			_paint = Paint;
+			ModDraw.Overlay = _paint;
 			int hero = GambitEditor.Hero, slot = GambitEditor.Slot;
 			Menu.SetText("rules_title", GambitEditor.HeroName(hero) + " - Gambits");
 			List<Gambit> slots = Gambits.Slotted(hero);
@@ -515,16 +668,42 @@ namespace OpenFF.Client
 			Describe();
 		}
 
+		// The prompt lines drawn with the pad's pictures (null: words in the frames' own text).
+		private List<GambitEditor.Seg> _helpLine, _pageLine;
+
+		private Action<OpenFF.DrawList> _paint;
+
+		private void Paint(OpenFF.DrawList d)
+		{
+			if (_helpLine != null) GambitEditor.DrawPrompt(d, Menu.Widget("help"), _helpLine, false, OpenFF.Color.White);
+			if (_pageLine != null) GambitEditor.DrawPrompt(d, Menu.Widget("page"), _pageLine, false, OpenFF.Color.White);
+		}
+
+		public override void OnClose()
+		{
+			if (ModDraw.Overlay == _paint) ModDraw.Overlay = null;
+		}
+
 		private void Describe()
 		{
 			int index = _list.IndexAt(Menu.Focused);
 			string help = index >= 0 ? _choices[index].Help : "";
-			if (_choices.Count == 0) help = "Nothing " + GambitEditor.HeroName(GambitEditor.Hero) + " can use here yet.   " + GambitEditor.Button(MenuKey.Y) + ": show all";
-			Menu.SetText("help", help);
+			bool pictures = GambitEditor.Pictures;
+			_helpLine = null;
+			if (_choices.Count == 0)
+			{
+				string nothing = "Nothing " + GambitEditor.HeroName(GambitEditor.Hero) + " can use here yet.   ";
+				List<GambitEditor.Seg> none = GambitEditor.Line(GambitEditor.W(nothing), GambitEditor.B(3), GambitEditor.W(": show all"));
+				help = GambitEditor.Join(none);
+				if (pictures) _helpLine = none;
+			}
+			Menu.SetText("help", _helpLine != null ? "" : help);
 			// The page (the list writes "2 / 5" there), with the pages' keys, and the filter of Magic's and Item's lists.
-			string page = _list.Pages > 1 ? GambitEditor.Button(MenuKey.L) + " / " + GambitEditor.Button(MenuKey.R) + ":  " + (_list.Top / _list.Rows + 1) + " / " + _list.Pages : "";
-			if (_sub != null) page = GambitEditor.Button(MenuKey.Y) + ": " + (GambitEditor.OnlyUsable ? "show all" : "only usable") + (page.Length > 0 ? "     " + page : "");
-			Menu.SetText("page", page);
+			var pageLine = new List<GambitEditor.Seg>();
+			if (_sub != null) { pageLine.Add(GambitEditor.B(3)); pageLine.Add(GambitEditor.W(": " + (GambitEditor.OnlyUsable ? "show all" : "only usable") + (_list.Pages > 1 ? "     " : ""))); }
+			if (_list.Pages > 1) { pageLine.Add(GambitEditor.B(4)); pageLine.Add(GambitEditor.W(" / ")); pageLine.Add(GambitEditor.B(5)); pageLine.Add(GambitEditor.W(":  " + (_list.Top / _list.Rows + 1) + " / " + _list.Pages)); }
+			_pageLine = pictures && pageLine.Count > 0 ? pageLine : null;
+			Menu.SetText("page", _pageLine != null ? "" : GambitEditor.Join(pageLine));
 		}
 
 		public override void OnFocus()
@@ -556,6 +735,7 @@ namespace OpenFF.Client
 			int index = _list.IndexAt(Menu.Focused);
 			if (index < 0) { Menu.SoundBeep(); return true; }
 			GambitEditor.Choice choice = _choices[index];
+			if (choice.Blocked) { Menu.SoundBeep(); return true; }
 			List<Gambit> slots = Gambits.Slotted(GambitEditor.Hero);
 			Gambit rule = slots[GambitEditor.Slot];
 			if (choice.Opens != null)

@@ -1,3 +1,13 @@
 PlayStation button pictures (cross, circle, square, triangle, L1/L2/L3, R1/R2/R3, start, select).
 Source: Wikimedia Commons (free to use, no restrictions).
 Used when the Button icons setting is PlayStation, or Auto with a PlayStation pad connected.
+
+Xbox button pictures (xbox-*.png: A, B, X, Y, LB, RB, LT, RT, left and right stick, start, back).
+Source: Wikimedia Commons (free to use, no restrictions); the SVG files drawn out to PNG.
+Used when the Button icons setting is Xbox, or Auto with an Xbox pad connected.
+
+Switch button pictures (switch-*.png: A, B, X, Y, L, R, ZL, ZR, left and right stick, plus, minus).
+Source: "Switch Button Icons [Essential pack] 0.9" (Solid Duo, Light theme) by Gioele Casazza, licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+The original SVG files were converted to PNG pictures; no other change.
+Nintendo Switch is a trademark of Nintendo. This project is not affiliated with or sponsored by Nintendo.
+Used when the Button icons setting is Switch, or Auto with a Switch pad connected.

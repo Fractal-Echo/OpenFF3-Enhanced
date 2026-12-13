@@ -444,7 +444,7 @@ namespace OpenFF.Client
 		/// <summary>Draws a named pad picture centred on a text-space point, if there is one on a PlayStation pad. False otherwise (the caller falls back to Chip).</summary>
 		public static bool PadPictureCentred(SpriteBatch b, string name, float cx, float cy, float size, Viewport v)
 		{
-			if (!PlayStationPad) return false;
+			if (!HasPictures) return false;
 			Texture2D tex = PadPicture(name);
 			if (tex == null) return false;
 			(float w, float h) = PadPictureSize(tex, size);
@@ -533,6 +533,52 @@ namespace OpenFF.Client
 
 		private static readonly System.Collections.Generic.Dictionary<string, Texture2D> _padPics = new System.Collections.Generic.Dictionary<string, Texture2D>();
 
+		/// <summary>Whether button pictures can be shown for the icons in force (PlayStation, Xbox and Switch have them; the keyboard does not).</summary>
+		private static bool HasPictures => Family != PadFamily.Keyboard;
+
+		/// <summary>The file (without .png) in pad-icons for a picture named the PlayStation way: the same name on a PlayStation pad, the Xbox set's or the Switch set's file otherwise.
+		/// The Switch's face buttons are crossed over, so by position: cross (bottom) is its B, circle (right) its A, square (left) its Y, triangle (top) its X.</summary>
+		private static string PicFile(string name)
+		{
+			if (Family == PadFamily.Xbox)
+			{
+				switch (name)
+				{
+					case "cross": return "xbox-a";
+					case "circle": return "xbox-b";
+					case "square": return "xbox-x";
+					case "triangle": return "xbox-y";
+					case "l1": return "xbox-lb";
+					case "r1": return "xbox-rb";
+					case "l2": return "xbox-lt";
+					case "r2": return "xbox-rt";
+					case "l3": return "xbox-l3";
+					case "r3": return "xbox-r3";
+					case "start": return "xbox-start";
+					case "select": return "xbox-back";
+				}
+			}
+			else if (Family == PadFamily.Switch)
+			{
+				switch (name)
+				{
+					case "cross": return "switch-b";
+					case "circle": return "switch-a";
+					case "square": return "switch-y";
+					case "triangle": return "switch-x";
+					case "l1": return "switch-l";
+					case "r1": return "switch-r";
+					case "l2": return "switch-zl";
+					case "r2": return "switch-zr";
+					case "l3": return "switch-l3";
+					case "r3": return "switch-r3";
+					case "start": return "switch-plus";
+					case "select": return "switch-minus";
+				}
+			}
+			return name;
+		}
+
 		private static string PadPicName(PadButton button)
 		{
 			switch (button)
@@ -551,6 +597,7 @@ namespace OpenFF.Client
 		public static Texture2D PadPicture(string name)
 		{
 			if (_device == null) return null;
+			name = PicFile(name);
 			if (_padPics.TryGetValue(name, out Texture2D cached)) return cached;
 			Texture2D tex = null;
 			try
@@ -564,7 +611,15 @@ namespace OpenFF.Client
 			return tex;
 		}
 
-		private static Texture2D PadPictureFor(PadButton button) => PlayStationPad ? PadPicture(PadPicName(button)) : null;
+		/// <summary>The file of a PlayStation pad's picture of the button (pad-icons folder), or null: another pad, or no such picture.</summary>
+		internal static string PadIconPath(PadButton button)
+		{
+			if (!HasPictures) return null;
+			string file = System.IO.Path.Combine(AppContext.BaseDirectory, "pad-icons", PicFile(PadPicName(button)) + ".png");
+			return System.IO.File.Exists(file) ? file : null;
+		}
+
+		private static Texture2D PadPictureFor(PadButton button) => HasPictures ? PadPicture(PadPicName(button)) : null;
 
 		/// <summary>A picture's size in text space for a hint of the given disc size: round ones fill the disc, the wide shoulder and menu pills are a little shorter.</summary>
 		private static (float W, float H) PadPictureSize(Texture2D tex, float disc)
@@ -698,7 +753,7 @@ namespace OpenFF.Client
 				Texture2D pic = PadPictureFor(logical.Value);
 				return pic != null ? PadPictureSize(pic, disc).W : disc;
 			}
-			if (PlayStationPad)
+			if (HasPictures)
 			{
 				Texture2D pic = PadPicture(picture);
 				if (pic != null) return PadPictureSize(pic, disc).W;
@@ -755,7 +810,7 @@ namespace OpenFF.Client
 				HintShape(b, logical.Value, x, cy, disc, v, keys: false);
 				return;
 			}
-			if (PlayStationPad)
+			if (HasPictures)
 			{
 				Texture2D pic = PadPicture(picture);
 				if (pic != null) { DrawPadPictureByBody(b, pic, cx, cy + drop, disc, 1f, v); return; }
@@ -770,7 +825,7 @@ namespace OpenFF.Client
 		{
 			if (!BoundKnown(name, out PadButton? logical, out string picture, out string label)) return;
 			if (logical.HasValue) { HintText(g, logical.Value, "", x, cy, disc, size, keys: false); return; }
-			if (PlayStationPad && PadPicture(picture) != null) return;
+			if (HasPictures && PadPicture(picture) != null) return;
 			bool was = TrueTypeText.TitleFace;
 			TrueTypeText.TitleFace = false;
 			try { Centred(g, label, new Rectangle((int)x, (int)(cy - disc / 2), (int)Math.Round(width), (int)disc), CapSize(size), Color.White); }

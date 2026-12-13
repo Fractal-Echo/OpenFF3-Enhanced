@@ -10,7 +10,7 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>1.1.6</Version>
+    <Version>1.1.7</Version>
     <Authors>OpenFF contributors</Authors>
     <Copyright>Final Fantasy III is Square Enix's; this is a fan-made client that reads the copy you own</Copyright>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -60,6 +60,8 @@
   <ItemGroup>
     <!-- OpenFF's own data: the phone cell geometry for Steam's sheets (Tools/gen_steam_cells.py). -->
     <None Include="Data\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The button pictures (Settings > Button icons) beside the exe, so a plain build has them as the published game does. -->
+    <None Include="..\pad-icons\**" Link="pad-icons\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

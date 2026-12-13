@@ -322,8 +322,16 @@ internal static partial class GlobalScope
 			/// <summary>PORT: how far left (screen units) the hand stands from a foe when there is no name list, so it is not over the foe.</summary>
 			private const int FoeHandShift = 14;
 
+			/// <summary>PORT: with the camera behind the party the hand on a hero is left off: the heroes stand in a row across the screen, so left / right would seem to be the keys to move between them, but it is up / down (the party menu's hand and the turn order bar, which stay, point the same way).</summary>
+			private void HeroHand(int type)
+			{
+				quiet_[type] = OpenFF.Client.AutoBattle.BehindParty;
+				if (quiet_[type]) cursor_[type].SetShow(false);
+			}
+
 			public void setPositionMonster(int type, BattleMonster monster)
 			{
+				quiet_[type] = false;
 				VecFx32 vecFx = new VecFx32();
 				VecFx32 vecFx2 = new VecFx32();
 				characterMng.getPosition(monster.characterMngId(), vecFx2);
@@ -343,6 +351,7 @@ internal static partial class GlobalScope
 				characterMng.getPosition(player.characterMngId(), vecFx);
 				VEC_Add(vecFx, CursorOffset, vecFx);
 				setPosition3Dto2D(type, vecFx, PlayerHandShift);
+				HeroHand(type);
 			}
 
 			public void setPositionPlayerAll(BattleParty party, int recover)
@@ -367,6 +376,7 @@ internal static partial class GlobalScope
 						VEC_Add(vecFx, CursorOffset, vecFx);
 						int type = 2 + party.battlePlayer(i).battleCharacterId();
 						setPosition3Dto2D(type, vecFx, PlayerHandShift);
+						HeroHand(type);
 						plural(type);
 						type = 16 + party.battlePlayer(i).battleCharacterId();
 						setPositionTargetPlayer(type, party.battlePlayer(i));

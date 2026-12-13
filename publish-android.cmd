@@ -9,7 +9,7 @@ rem
 rem The version is the ApplicationDisplayVersion in OpenFF.Android\OpenFF.Android.csproj (keep it the same as the
 rem Windows version) and this line; ApplicationVersion in the csproj must go up by one with every release.
 setlocal
-set VERSION=1.1.6
+set VERSION=1.1.7
 set KEYSTORE=C:\FF3\keys\openff3.keystore
 set SDK=C:\Android\sdk
 cd /d "%~dp0"
