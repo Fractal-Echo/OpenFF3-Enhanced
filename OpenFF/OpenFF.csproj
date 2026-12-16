@@ -10,7 +10,7 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>1.1.7</Version>
+    <Version>1.1.8</Version>
     <Authors>OpenFF contributors</Authors>
     <Copyright>Final Fantasy III is Square Enix's; this is a fan-made client that reads the copy you own</Copyright>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

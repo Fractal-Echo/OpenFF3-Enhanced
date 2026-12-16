@@ -208,7 +208,7 @@ internal static partial class GlobalScope
 				}
 			}
 
-			public void setAbilityCamera(pl.Player player)
+			public void setAbilityCamera(pl.Player player, VecFx32 casterPos = null)
 			{
 				byte b = player.formationType();
 				byte b2 = (byte)pl.PlayerParty.instance().playerOrder(player.playerId());
@@ -216,6 +216,14 @@ internal static partial class GlobalScope
 				VecFx32 target = AbilityCameraTarget[b][b2];
 				VecFx32 vecFx = AbilityCameraAngle[b][b2];
 				int distance = AbilityCameraDistance[b][b2];
+				if (casterPos != null)
+				{
+					// OpenFF: the tables frame a caster standing at her battle position. If she has stepped forward by the time the close-up starts, move the camera by the same amount so she stays framed as the game drew it.
+					int shiftX = casterPos.x - PlayerPosition[b][b2].x;
+					int shiftZ = casterPos.z - PlayerPosition[b][b2].z;
+					position = new VecFx32(position.x + shiftX, position.y, position.z + shiftZ);
+					target = new VecFx32(target.x + shiftX, target.y, target.z + shiftZ);
+				}
 				OpenFF.Client.FrameCapture.CameraCut();   // PORT: the ability's close-up is a cut, not a camera move
 				btlCamera.setPosition(position);
 				btlCamera.setTarget(target);

@@ -518,7 +518,7 @@ internal static partial class GlobalScope
 			{
 				if (!nowPlayer().condition().isFrog() && !nowPlayer().condition().isLilliput() && ds.RandomNumber.logic32(101u) < 30)
 				{
-					battleDisplay.setAbilityCamera(nowPlayer().player());
+					{ VecFx32 abilityCasterNow = new VecFx32(); characterMng.getPosition(nowPlayer().characterMngId(), abilityCasterNow); battleDisplay.setAbilityCamera(nowPlayer().player(), abilityCasterNow); }
 					stageMng.setHidden(flag: true);
 					T.playerWindow().show(flag: false);
 				}

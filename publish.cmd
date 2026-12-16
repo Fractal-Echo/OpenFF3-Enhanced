@@ -8,7 +8,7 @@ rem
 rem The version is the <Version> in OpenFF\OpenFF.csproj, Crystal.Editor\Crystal.Editor.csproj
 rem and OpenFF.Engine\OpenFF.Engine.csproj; keep the three the same and this line with them.
 setlocal
-set VERSION=1.1.7
+set VERSION=1.1.8
 cd /d "%~dp0"
 if exist dist\OpenFF3-Enhanced rmdir /s /q dist\OpenFF3-Enhanced
 dotnet publish OpenFF\OpenFF.csproj -c Release -r win-x64 --self-contained true -o dist\OpenFF3-Enhanced -nologo -v q || goto fail
