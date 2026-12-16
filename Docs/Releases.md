@@ -6,7 +6,7 @@ repository. Windows 10/11, x64; the .NET runtime is inside, nothing to install. 
 ## 1.1.8 - OpenFF3 Enhanced (2026-12-16)
 
 **Fixed**
-- **Spell and ability close-ups in battle:** the camera that sometimes cuts in on a hero casting a spell or using an ability was zoomed in and pushed to one side. Our turn-by-turn battles have the hero step forward before the camera cuts in, but the close-up was framed for a hero standing back in line. The camera now moves with the hero and frames them as the original game does. Thanks to [NonHumani](https://github.com/NonHumani) for the report (#25).
+- **Spell and ability close-ups in battle:** the camera that sometimes cuts in on a hero casting a spell or using an ability was zoomed in and pushed to the left in turn-based mode. In turn-based mode, the party member steps forward and then performs their turn, before stepping back. In the vanilla game, they would step forward, receive their command, and then step backwards again before performing their turn. As a result, the camera was in the wrong position for this zoomed in view (or more accurately, the party member was standing in the wrong place). The camera now moves with the hero and frames them as the original game does. Thanks to [NonHumani](https://github.com/NonHumani) for the report ([#25](https://github.com/ausnick2001/OpenFF3-Enhanced/issues/25)).
 
 **Instructions**
 
